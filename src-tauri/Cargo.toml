@@ -1,6 +1,6 @@
 [package]
 name = "devvault"
-version = "0.2.0"
+version = "0.3.0"
 description = "DevVault – Developer Vault & Server Management desktop application"
 authors = ["DevVault Team"]
 edition = "2021"

@@ -206,6 +206,7 @@ pub fn list_remote_dir(
         .arg("ConnectTimeout=8")
         .arg("-p")
         .arg(port.to_string())
+        .arg("--")
         .arg(format!("{}@{}", username, host))
         .arg(format!("ls -la -- '{}'", target_path.replace('\'', "'\\''")))
         .output()

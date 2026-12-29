@@ -57,6 +57,31 @@ pub struct StartSessionResult {
     pub environment_kind: String,
 }
 
+/// Zero-overwrites and deletes a temporary credential file (askpass script or private key).
+pub fn secure_delete_file(path: &std::path::Path) {
+    if let Ok(meta) = std::fs::metadata(path) {
+        let len = meta.len() as usize;
+        if len > 0 && len <= 1024 * 1024 {
+            let zeros = vec![0u8; len];
+            let _ = std::fs::write(path, zeros);
+        }
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+/// Removes stale askpass/key temp files left behind after an abrupt exit or crash.
+pub fn cleanup_stale_temp_files() {
+    let dir = std::env::temp_dir().join("devvault-askpass");
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                secure_delete_file(&path);
+            }
+        }
+    }
+}
+
 fn create_askpass_helper(session_id: &str) -> AppResult<PathBuf> {
     let dir = std::env::temp_dir().join("devvault-askpass");
     std::fs::create_dir_all(&dir)
@@ -219,6 +244,7 @@ pub fn start_terminal_session(
             askpass_path = Some(key_path);
         }
 
+        ssh_cmd.arg("--");
         ssh_cmd.arg(format!("{}@{}", username, host));
 
         (
@@ -240,7 +266,7 @@ pub fn start_terminal_session(
 
     let child = pair.slave.spawn_command(cmd).map_err(|e| {
         if let Some(ref p) = askpass_path {
-            let _ = std::fs::remove_file(p);
+            secure_delete_file(p);
         }
         AppError::Validation(format!(
             "Failed to launch session ({}): {}. Ensure OpenSSH (`ssh`) is installed and on PATH.",
@@ -290,7 +316,7 @@ pub fn start_terminal_session(
         if let Some(mut sess) = removed {
             exit_code = sess.child.wait().ok().map(|s| s.exit_code());
             if let Some(p) = sess.askpass_path {
-                let _ = std::fs::remove_file(p);
+                secure_delete_file(&p);
             }
         }
         let _ = app_for_reader.emit(
@@ -408,7 +434,7 @@ pub fn close_terminal_session(
         let _ = session.child.kill();
         let code = session.child.wait().ok().map(|s| s.exit_code());
         if let Some(path) = session.askpass_path {
-            let _ = std::fs::remove_file(path);
+            secure_delete_file(&path);
         }
 
         if let Some(ref sid) = session.server_id {
@@ -464,6 +490,7 @@ pub fn run_ssh_command_once(
         .arg("ConnectTimeout=8")
         .arg("-p")
         .arg(port.to_string())
+        .arg("--")
         .arg(format!("{}@{}", username, host))
         .arg(trimmed)
         .output()

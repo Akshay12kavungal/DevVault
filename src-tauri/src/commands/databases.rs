@@ -308,6 +308,9 @@ fn exec_query_internal(
             c.arg("-P").arg("pager=off").arg("-c").arg(query);
             c.env("PGCONNECT_TIMEOUT", "6");
             c.env("PGSSLMODE", &ssl_mode);
+            if read_only {
+                c.env("PGOPTIONS", "-c default_transaction_read_only=on");
+            }
             if let Some(ref pw) = password {
                 c.env("PGPASSWORD", pw.as_str());
             }
@@ -638,7 +641,7 @@ pub fn list_database_tables(state: State<'_, AppState>, id: String) -> AppResult
     let query = match engine.as_str() {
         "postgresql" => "SELECT schemaname || '.' || tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY 1;",
         "mysql" => "SHOW TABLES;",
-        "redis" => "KEYS *",
+        "redis" => "SCAN 0 COUNT 100",
         _ => return Ok(Vec::new()),
     };
 

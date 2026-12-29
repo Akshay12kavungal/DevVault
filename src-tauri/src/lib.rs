@@ -25,6 +25,7 @@ pub fn run() {
                 .expect("Failed to initialize local SQLite vault database");
 
             app.manage(AppState::new(db_path, conn));
+            commands::terminal::cleanup_stale_temp_files();
             app.manage(std::sync::Arc::new(
                 commands::terminal::TerminalManager::default(),
             ));

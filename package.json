@@ -1,7 +1,7 @@
 {
   "name": "devvault",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "DevVault – Developer Vault & Server Management desktop application",
   "type": "module",
   "scripts": {

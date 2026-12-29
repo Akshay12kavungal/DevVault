@@ -4,7 +4,7 @@ DevVault is an offline-first, cross-platform desktop application for securely ma
 
 Built with **Tauri 2**, **React 18 + Vite 6 (JavaScript)**, **Tailwind CSS**, **Zustand**, **Rust**, and **SQLite**, with an optional **Django REST Framework** sync backend planned for Phase 7.
 
-> **Current Release:** **v0.2.0** — All 8 modules live on SQLite Schema v2 (with Argon2id + AES-256-GCM local vault, Server Manager, SSH Terminal, File Manager, Database Connections, and dark-mode dropdown fix).  
+> **Current Release:** **v0.3.0** — Real interactive Linux PTY terminal (`xterm.js` + `portable-pty`), startup master-password lock gate, one-click server connect, inline encrypted SSH & DB credentials, explicit host-key trust flow, Database Data Explorer, and security hardening.  
 > See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/SECURITY.md](docs/SECURITY.md) for the full architecture, SSH security design, database schemas, and 8-phase roadmap.
 
 ---
@@ -13,11 +13,11 @@ Built with **Tauri 2**, **React 18 + Vite 6 (JavaScript)**, **Tailwind CSS**, **
 
 1. **Dashboard** – Project/server/connection KPIs, quick actions, recent SSH connections, recently accessed projects, server health overview, and recently used credentials.
 2. **Projects** – Organize servers, environments, credentials, and repos by project (local SQLite CRUD).
-3. **Server Manager** – Register Linux VMs, SSH auth methods, server groups, OpenSSH (`~/.ssh/config`) import, `known_hosts` viewer, and live TCP/SSH reachability checks.
-4. **SSH Terminal** – Multi-tab OpenSSH & local shell sessions with strict host-key verification, split views, output search, theme/font controls, and production warning banners.
+3. **Server Manager** – Register Linux VMs (project optional), inline encrypted SSH passwords/private keys, all 5 auth methods with dedicated hints, server groups, OpenSSH (`~/.ssh/config`) import, explicit **Trust Key** (`known_hosts`) flow, and one-click **Connect**.
+4. **SSH Terminal** – Real interactive PTY terminal (`xterm.js` + `portable-pty`) supporting colors, `vim`, `nano`, `htop`, `Tab` completion, arrow-key history, `Ctrl+C`, resizing, split views, search, themes, strict host-key verification, and production warning banners.
 5. **File Manager** – Dual-pane local & remote file browser (`ssh` / `scp` transfers), folder/rename/delete management, and built-in modal text editor.
-6. **Credentials Vault** – Argon2id + AES-256-GCM encrypted vault for SSH keys, passwords, API keys, tokens, and secrets.
-7. **Database Connections** – PostgreSQL, MySQL, and Redis connection profiles linked to encrypted vault credentials, read-only default safeguard, and live TCP reachability checks.
+6. **Credentials Vault** – Argon2id + AES-256-GCM encrypted vault unlocked at app launch for SSH keys, passwords, DB passwords, API keys, tokens, and secrets.
+7. **Database Connections** – PostgreSQL, MySQL, and Redis profiles with inline encrypted passwords, live auth checks, **Browse Data** table/key sidebar, SQL/Redis query editor, and server-enforced read-only mode (`PGOPTIONS` / Redis `SCAN 0 COUNT 100`).
 8. **Settings** – Theme (dark/light), auto-lock timer, clipboard auto-clear, and runtime diagnostics.
 
 ---
@@ -40,7 +40,8 @@ sudo apt update && sudo apt install -y \
   libssl-dev \
   libayatana-appindicator3-dev \
   librsvg2-dev \
-  libsecret-1-dev
+  libsecret-1-dev \
+  postgresql-client
 ```
 
 Run & verify on Pop!_OS:

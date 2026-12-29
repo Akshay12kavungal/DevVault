@@ -173,19 +173,31 @@ fn validate_server_fields(
     auth_method: &str,
     env_kind: &str,
 ) -> AppResult<()> {
+    let h = host.trim();
+    let u = username.trim();
     if name.trim().is_empty() {
         return Err(AppError::Validation("Server name is required.".into()));
     }
-    if host.trim().is_empty() {
+    if h.is_empty() {
         return Err(AppError::Validation("Host or IP address is required.".into()));
+    }
+    if h.starts_with('-') || h.chars().any(|c| c.is_whitespace()) {
+        return Err(AppError::Validation(
+            "Host cannot start with '-' or contain whitespace.".into(),
+        ));
     }
     if !(1..=65535).contains(&port) {
         return Err(AppError::Validation(
             "SSH port must be between 1 and 65535.".into(),
         ));
     }
-    if username.trim().is_empty() {
+    if u.is_empty() {
         return Err(AppError::Validation("SSH username is required.".into()));
+    }
+    if u.starts_with('-') || u.chars().any(|c| c.is_whitespace()) {
+        return Err(AppError::Validation(
+            "Username cannot start with '-' or contain whitespace.".into(),
+        ));
     }
     if !VALID_AUTH_METHODS.contains(&auth_method) {
         return Err(AppError::Validation(format!(
