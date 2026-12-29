@@ -97,6 +97,8 @@ pub fn run() {
             commands::databases::update_database_connection,
             commands::databases::delete_database_connection,
             commands::databases::test_database_connection,
+            commands::databases::list_database_tables,
+            commands::databases::run_database_query,
             commands::files::list_local_dir,
             commands::files::create_local_dir,
             commands::files::rename_local_entry,

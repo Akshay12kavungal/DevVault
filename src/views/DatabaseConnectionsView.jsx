@@ -11,6 +11,10 @@ import {
   AlertTriangle,
   Loader2,
   Shield,
+  Eye,
+  EyeOff,
+  Table2,
+  Play,
 } from "lucide-react";
 import { tauriApi, isTauriRuntime } from "@/lib/tauri";
 import { useAppStore } from "@/store/useAppStore";
@@ -33,6 +37,7 @@ const EMPTY_FORM = {
   database_name: "",
   username: "",
   credential_id: "",
+  inline_password: "",
   project_id: "",
   ssl_mode: "prefer",
   read_only: true,
@@ -53,7 +58,16 @@ export function DatabaseConnectionsView() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Explorer / Query modal
+  const [explorerConn, setExplorerConn] = useState(null);
+  const [tables, setTables] = useState([]);
+  const [tablesLoading, setTablesLoading] = useState(false);
+  const [queryText, setQueryText] = useState("SELECT 1;");
+  const [queryRunning, setQueryRunning] = useState(false);
+  const [queryResult, setQueryResult] = useState(null);
 
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
@@ -117,11 +131,13 @@ export function DatabaseConnectionsView() {
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setShowPassword(false);
     setFormOpen(true);
   };
 
   const openEdit = (conn) => {
     setEditing(conn);
+    setShowPassword(false);
     setForm({
       name: conn.name,
       engine: conn.engine,
@@ -130,6 +146,7 @@ export function DatabaseConnectionsView() {
       database_name: conn.database_name || "",
       username: conn.username || "",
       credential_id: conn.credential_id || "",
+      inline_password: "",
       project_id: conn.project_id || "",
       ssl_mode: conn.ssl_mode || "prefer",
       read_only: conn.read_only,
@@ -146,6 +163,7 @@ export function DatabaseConnectionsView() {
         ...form,
         port: Number(form.port) || DEFAULT_PORTS[form.engine] || 5432,
         credential_id: form.credential_id || null,
+        inline_password: form.inline_password?.trim() ? form.inline_password : null,
         project_id: form.project_id || null,
         environment_id: null,
       };
@@ -193,6 +211,54 @@ export function DatabaseConnectionsView() {
     }
   };
 
+  const openExplorer = async (conn) => {
+    setExplorerConn(conn);
+    setTables([]);
+    setQueryResult(null);
+    setQueryText(conn.engine === "redis" ? "INFO keyspace" : "SELECT 1;");
+    setTablesLoading(true);
+    try {
+      const list = await tauriApi.listDatabaseTables(conn.id);
+      setTables(list);
+    } catch (err) {
+      setQueryResult({
+        output: typeof err === "string" ? err : err?.message || "Failed to list tables.",
+        is_error: true,
+        duration_ms: 0,
+      });
+    } finally {
+      setTablesLoading(false);
+    }
+  };
+
+  const handleRunQuery = async (overrideQuery = null) => {
+    if (!explorerConn) return;
+    const sql = overrideQuery ?? queryText;
+    setQueryRunning(true);
+    try {
+      const res = await tauriApi.runDatabaseQuery(explorerConn.id, sql);
+      setQueryResult(res);
+    } catch (err) {
+      setQueryResult({
+        output: typeof err === "string" ? err : err?.message || "Query failed.",
+        is_error: true,
+        duration_ms: 0,
+      });
+    } finally {
+      setQueryRunning(false);
+    }
+  };
+
+  const handleSelectTable = (tableName) => {
+    if (!explorerConn) return;
+    const q =
+      explorerConn.engine === "redis"
+        ? `GET ${tableName}`
+        : `SELECT * FROM ${tableName} LIMIT 50;`;
+    setQueryText(q);
+    handleRunQuery(q);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -201,7 +267,7 @@ export function DatabaseConnectionsView() {
             Database Connections
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Manage PostgreSQL, MySQL, and Redis profiles with encrypted vault credentials and reachability checks.
+            Manage PostgreSQL, MySQL, and Redis with encrypted passwords, live auth checks, table browsing, and SQL/Redis queries.
           </p>
         </div>
         <Button size="sm" onClick={openCreate}>
@@ -212,13 +278,13 @@ export function DatabaseConnectionsView() {
 
       {notice && (
         <div className="flex items-center gap-2 rounded-md border border-success/40 bg-success/10 px-3 py-2 text-xs">
-          <Check className="h-3.5 w-3.5 text-success shrink-0" />
+          <Check className="h-3.5 w-3.5 shrink-0 text-success" />
           <span>{notice}</span>
         </div>
       )}
       {error && (
         <div className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">
-          <AlertTriangle className="h-3.5 w-3.5 text-destructive shrink-0" />
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-destructive" />
           <span>{error}</span>
         </div>
       )}
@@ -265,7 +331,7 @@ export function DatabaseConnectionsView() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
+        <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin text-primary" /> Loading connections...
         </div>
       ) : filtered.length === 0 ? (
@@ -291,7 +357,7 @@ export function DatabaseConnectionsView() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <CardTitle className="flex items-center gap-2 text-sm">
-                        <Database className="h-4 w-4 text-primary shrink-0" />
+                        <Database className="h-4 w-4 shrink-0 text-primary" />
                         <span className="truncate">{conn.name}</span>
                         <Badge variant="primary">{conn.engine}</Badge>
                         {conn.read_only && (
@@ -306,7 +372,7 @@ export function DatabaseConnectionsView() {
                         {conn.database_name ? `/${conn.database_name}` : ""}
                       </CardDescription>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex shrink-0 items-center gap-1">
                       <Button variant="ghost" size="icon" onClick={() => openEdit(conn)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -319,7 +385,7 @@ export function DatabaseConnectionsView() {
                 <CardContent className="space-y-2.5 text-xs">
                   <div className="flex flex-wrap gap-1.5">
                     {conn.project_name && <Badge variant="default">{conn.project_name}</Badge>}
-                    {conn.credential_name && <Badge variant="default">Cred: {conn.credential_name}</Badge>}
+                    {conn.credential_name && <Badge variant="default">Password saved</Badge>}
                     <Badge variant="default">SSL: {conn.ssl_mode}</Badge>
                   </div>
 
@@ -335,7 +401,7 @@ export function DatabaseConnectionsView() {
                     </div>
                   )}
 
-                  <div className="flex justify-end border-t border-border pt-2">
+                  <div className="flex justify-end gap-1.5 border-t border-border pt-2">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -347,7 +413,11 @@ export function DatabaseConnectionsView() {
                       ) : (
                         <Wifi className="h-3 w-3" />
                       )}
-                      Test Connection
+                      Test
+                    </Button>
+                    <Button size="sm" onClick={() => openExplorer(conn)}>
+                      <Table2 className="h-3 w-3" />
+                      Browse Data
                     </Button>
                   </div>
                 </CardContent>
@@ -357,9 +427,10 @@ export function DatabaseConnectionsView() {
         </div>
       )}
 
+      {/* Add/Edit Connection Modal */}
       {formOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-border bg-surface p-5 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-sm font-semibold">
                 {editing ? "Edit Database Connection" : "Add Database Connection"}
@@ -376,7 +447,7 @@ export function DatabaseConnectionsView() {
                     required
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="e.g. AVLS Postgres Prod"
+                    placeholder="e.g. DMS Postgres"
                     className="h-8 w-full rounded-md border border-border bg-surface-elevated px-2.5 text-foreground focus:border-primary focus:outline-none"
                   />
                 </label>
@@ -429,6 +500,7 @@ export function DatabaseConnectionsView() {
                   <input
                     value={form.database_name}
                     onChange={(e) => setForm({ ...form, database_name: e.target.value })}
+                    placeholder={form.engine === "redis" ? "0 (optional)" : "e.g. dms_db"}
                     className="h-8 w-full rounded-md border border-border bg-surface-elevated px-2.5 font-mono text-foreground"
                   />
                 </label>
@@ -437,14 +509,42 @@ export function DatabaseConnectionsView() {
                   <input
                     value={form.username}
                     onChange={(e) => setForm({ ...form, username: e.target.value })}
+                    placeholder={form.engine === "postgresql" ? "postgres" : form.engine === "mysql" ? "root" : "default"}
                     className="h-8 w-full rounded-md border border-border bg-surface-elevated px-2.5 font-mono text-foreground"
                   />
                 </label>
               </div>
 
+              <label className="block space-y-1">
+                <span className="text-muted-foreground">
+                  Database Password {editing?.credential_id ? "(leave blank to keep saved password)" : "(encrypted in vault)"}
+                </span>
+                <div className="relative flex items-center">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    value={form.inline_password}
+                    onChange={(e) => setForm({ ...form, inline_password: e.target.value })}
+                    placeholder={editing?.credential_id ? "Enter new password to replace" : "Enter database password"}
+                    autoComplete="new-password"
+                    className="h-8 w-full rounded-md border border-border bg-surface-elevated pl-2.5 pr-9 font-mono text-foreground focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-2 text-muted-foreground hover:text-foreground"
+                    title={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  Encrypted with AES-256-GCM inside your vault. Never stored in plaintext.
+                </p>
+              </label>
+
               <div className="grid grid-cols-3 gap-3">
                 <label className="space-y-1">
-                  <span className="text-muted-foreground">Vault Credential</span>
+                  <span className="text-muted-foreground">Saved Credential</span>
                   <select
                     value={form.credential_id}
                     onChange={(e) => setForm({ ...form, credential_id: e.target.value })}
@@ -491,7 +591,7 @@ export function DatabaseConnectionsView() {
                   onChange={(e) => setForm({ ...form, read_only: e.target.checked })}
                   className="rounded border-border"
                 />
-                <span>Default to Read-Only mode (recommended safeguard)</span>
+                <span>Default to Read-Only mode (blocks INSERT/UPDATE/DELETE/DROP)</span>
               </label>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -503,6 +603,104 @@ export function DatabaseConnectionsView() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Database Data Explorer & Query Modal */}
+      {explorerConn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="flex h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border bg-surface-elevated px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Database className="h-4 w-4 text-primary" />
+                <span className="truncate text-sm font-semibold">{explorerConn.name}</span>
+                <Badge variant="primary">{explorerConn.engine}</Badge>
+                {explorerConn.read_only && <Badge variant="success">Read-only</Badge>}
+                <span className="truncate font-mono text-[11px] text-muted-foreground">
+                  {explorerConn.host}:{explorerConn.port}
+                  {explorerConn.database_name ? `/${explorerConn.database_name}` : ""}
+                </span>
+              </div>
+              <button onClick={() => setExplorerConn(null)} className="text-muted-foreground hover:text-foreground">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid flex-1 grid-cols-1 overflow-hidden md:grid-cols-4">
+              {/* Tables / Keys Sidebar */}
+              <div className="overflow-y-auto border-b border-border bg-surface-elevated/40 p-3 md:border-b-0 md:border-r">
+                <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {explorerConn.engine === "redis" ? "Keys" : "Tables"} ({tables.length})
+                </div>
+                {tablesLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading...
+                  </div>
+                ) : tables.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground">No items listed.</p>
+                ) : (
+                  <ul className="space-y-0.5 text-xs">
+                    {tables.map((t) => (
+                      <li key={t}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTable(t)}
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left font-mono text-[11px] hover:bg-surface-hover"
+                        >
+                          <Table2 className="h-3 w-3 shrink-0 text-primary" />
+                          <span className="truncate">{t}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Query Editor & Results */}
+              <div className="flex flex-col overflow-hidden md:col-span-3">
+                <div className="space-y-2 border-b border-border p-3">
+                  <textarea
+                    rows={3}
+                    value={queryText}
+                    onChange={(e) => setQueryText(e.target.value)}
+                    placeholder={
+                      explorerConn.engine === "redis"
+                        ? "Enter Redis command (e.g. INFO keyspace)"
+                        : "Enter SQL query (e.g. SELECT * FROM users LIMIT 50;)"
+                    }
+                    className="w-full rounded-md border border-border bg-surface-elevated p-2 font-mono text-xs text-foreground focus:border-primary focus:outline-none"
+                  />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] text-muted-foreground">
+                      Uses system <code className="font-mono">{explorerConn.engine === "postgresql" ? "psql" : explorerConn.engine === "mysql" ? "mysql" : "redis-cli"}</code> with encrypted password in memory.
+                    </span>
+                    <Button size="sm" disabled={queryRunning} onClick={() => handleRunQuery()}>
+                      {queryRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                      Run Query
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-auto bg-[#0d1117] p-3 font-mono text-[11px] text-[#e6edf3]">
+                  {queryResult ? (
+                    <>
+                      <div className="mb-2 flex items-center gap-2 text-[10px]">
+                        <Badge variant={queryResult.is_error ? "destructive" : "success"}>
+                          {queryResult.is_error ? "Error" : "OK"}
+                        </Badge>
+                        {queryResult.duration_ms > 0 && (
+                          <span className="text-muted-foreground">{queryResult.duration_ms} ms</span>
+                        )}
+                      </div>
+                      <pre className="whitespace-pre">{queryResult.output}</pre>
+                    </>
+                  ) : (
+                    <span className="opacity-50">Click a table on the left or run a query above.</span>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

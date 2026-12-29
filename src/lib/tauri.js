@@ -119,6 +119,8 @@ export const tauriApi = {
     callCommand("delete_database_connection", { id }),
   testDatabaseConnection: (id) =>
     callCommand("test_database_connection", { id }),
+  listDatabaseTables: (id) => callCommand("list_database_tables", { id }),
+  runDatabaseQuery: (id, query) => callCommand("run_database_query", { id, query }),
 
   // Dual-Pane File Manager (local fs + remote SSH/SCP)
   listLocalDir: (path = null) => callCommand("list_local_dir", { path }),
