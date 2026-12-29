@@ -4,7 +4,7 @@ DevVault is an offline-first, cross-platform desktop application for securely ma
 
 Built with **Tauri 2**, **React 18 + Vite 6 (JavaScript)**, **Tailwind CSS**, **Zustand**, **Rust**, and **SQLite**, with an optional **Django REST Framework** sync backend planned for Phase 7.
 
-> **Current Status:** **Phase 1 – Desktop Foundation** (8-module Developer Vault & Server Management shell + SQLite Schema v2 + existing Argon2id/AES-256-GCM local vault core).  
+> **Current Release:** **v0.2.0** — All 8 modules live on SQLite Schema v2 (with Argon2id + AES-256-GCM local vault, Server Manager, SSH Terminal, File Manager, Database Connections, and dark-mode dropdown fix).  
 > See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/SECURITY.md](docs/SECURITY.md) for the full architecture, SSH security design, database schemas, and 8-phase roadmap.
 
 ---
@@ -13,11 +13,11 @@ Built with **Tauri 2**, **React 18 + Vite 6 (JavaScript)**, **Tailwind CSS**, **
 
 1. **Dashboard** – Project/server/connection KPIs, quick actions, recent SSH connections, recently accessed projects, server health overview, and recently used credentials.
 2. **Projects** – Organize servers, environments, credentials, and repos by project (local SQLite CRUD).
-3. **Server Manager** *(Phase 3)* – Register Linux VMs, SSH auth methods, server groups, OpenSSH config import, host-key verification, and server operations.
-4. **SSH Terminal** *(Phase 4)* – Real interactive Rust PTY shell, multiple tabs, split views, resize, copy/paste, search, reconnect, and production warnings.
-5. **File Manager** *(Phase 5)* – Dual-pane SFTP browser, upload/download with progress & cancel, and remote text file editor.
+3. **Server Manager** – Register Linux VMs, SSH auth methods, server groups, OpenSSH (`~/.ssh/config`) import, `known_hosts` viewer, and live TCP/SSH reachability checks.
+4. **SSH Terminal** – Multi-tab OpenSSH & local shell sessions with strict host-key verification, split views, output search, theme/font controls, and production warning banners.
+5. **File Manager** – Dual-pane local & remote file browser (`ssh` / `scp` transfers), folder/rename/delete management, and built-in modal text editor.
 6. **Credentials Vault** – Argon2id + AES-256-GCM encrypted vault for SSH keys, passwords, API keys, tokens, and secrets.
-7. **Database Connections** *(Phase 6)* – PostgreSQL, MySQL, and Redis connection manager, schema browser, read-only SQL editor, and `.env` diffing.
+7. **Database Connections** – PostgreSQL, MySQL, and Redis connection profiles linked to encrypted vault credentials, read-only default safeguard, and live TCP reachability checks.
 8. **Settings** – Theme (dark/light), auto-lock timer, clipboard auto-clear, and runtime diagnostics.
 
 ---

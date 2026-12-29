@@ -1,8 +1,8 @@
 {
   "name": "devvault",
   "private": true,
-  "version": "0.1.0",
-  "description": "DevVault – Secure cross-platform desktop secrets manager for developers",
+  "version": "0.2.0",
+  "description": "DevVault – Developer Vault & Server Management desktop application",
   "type": "module",
   "scripts": {
     "dev": "vite",
