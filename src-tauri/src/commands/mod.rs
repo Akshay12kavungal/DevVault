@@ -1,6 +1,10 @@
+pub mod databases;
+pub mod files;
 pub mod github;
 pub mod projects;
 pub mod secrets;
+pub mod servers;
 pub mod system;
 pub mod team;
+pub mod terminal;
 pub mod vault;

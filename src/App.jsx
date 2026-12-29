@@ -5,14 +5,12 @@ import { Topbar } from "@/components/layout/Topbar";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { DashboardView } from "@/views/DashboardView";
 import { ProjectsView } from "@/views/ProjectsView";
-import { EnvironmentsView } from "@/views/EnvironmentsView";
+import { ServerManagerView } from "@/views/ServerManagerView";
+import { SshTerminalView } from "@/views/SshTerminalView";
+import { FileManagerView } from "@/views/FileManagerView";
 import { SecretsVaultView } from "@/views/SecretsVaultView";
-import { TeamView } from "@/views/TeamView";
-import { GitHubSecurityView } from "@/views/GitHubSecurityView";
-import { AuditLogView } from "@/views/AuditLogView";
-import { SecurityView } from "@/views/SecurityView";
+import { DatabaseConnectionsView } from "@/views/DatabaseConnectionsView";
 import { SettingsView } from "@/views/SettingsView";
-import { ModuleView } from "@/views/ModuleView";
 import { NAV_ITEMS, useAppStore } from "@/store/useAppStore";
 import { tauriApi } from "@/lib/tauri";
 
@@ -61,7 +59,7 @@ export default function App() {
     };
   }, [vaultStatus?.is_unlocked, settings.auto_lock_minutes, refreshDashboard]);
 
-  // Keyboard navigation shortcuts (Ctrl+1..9 for views, Ctrl+B to toggle sidebar)
+  // Keyboard navigation shortcuts (Ctrl/Cmd+1..8 for views, Ctrl/Cmd+B to toggle sidebar)
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (!(event.ctrlKey || event.metaKey)) return;
@@ -94,14 +92,13 @@ export default function App() {
 
     if (activeView === "dashboard") return <DashboardView />;
     if (activeView === "projects") return <ProjectsView />;
-    if (activeView === "environments") return <EnvironmentsView />;
+    if (activeView === "servers") return <ServerManagerView />;
+    if (activeView === "terminal") return <SshTerminalView />;
+    if (activeView === "files") return <FileManagerView />;
     if (activeView === "secrets") return <SecretsVaultView />;
-    if (activeView === "team") return <TeamView />;
-    if (activeView === "github") return <GitHubSecurityView />;
-    if (activeView === "audit") return <AuditLogView />;
-    if (activeView === "security") return <SecurityView />;
+    if (activeView === "databases") return <DatabaseConnectionsView />;
     if (activeView === "settings") return <SettingsView />;
-    return <ModuleView viewId={activeView} />;
+    return <DashboardView />;
   };
 
   return (

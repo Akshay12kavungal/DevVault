@@ -25,6 +25,9 @@ pub fn run() {
                 .expect("Failed to initialize local SQLite vault database");
 
             app.manage(AppState::new(db_path, conn));
+            app.manage(std::sync::Arc::new(
+                commands::terminal::TerminalManager::default(),
+            ));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -69,6 +72,37 @@ pub fn run() {
             commands::github::scan_local_path,
             commands::github::update_finding_status,
             commands::github::clear_resolved_findings,
+            commands::servers::list_server_groups,
+            commands::servers::create_server_group,
+            commands::servers::delete_server_group,
+            commands::servers::list_server_credential_options,
+            commands::servers::list_servers,
+            commands::servers::create_server,
+            commands::servers::update_server,
+            commands::servers::delete_server,
+            commands::servers::test_server_connection,
+            commands::servers::disconnect_server,
+            commands::servers::preview_openssh_config,
+            commands::servers::list_known_hosts,
+            commands::servers::remove_known_host,
+            commands::terminal::start_terminal_session,
+            commands::terminal::send_terminal_input,
+            commands::terminal::close_terminal_session,
+            commands::terminal::run_ssh_command_once,
+            commands::databases::list_database_connections,
+            commands::databases::create_database_connection,
+            commands::databases::update_database_connection,
+            commands::databases::delete_database_connection,
+            commands::databases::test_database_connection,
+            commands::files::list_local_dir,
+            commands::files::create_local_dir,
+            commands::files::rename_local_entry,
+            commands::files::delete_local_entry,
+            commands::files::read_local_text_file,
+            commands::files::write_local_text_file,
+            commands::files::list_remote_dir,
+            commands::files::upload_file_scp,
+            commands::files::download_file_scp,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DevVault desktop application");

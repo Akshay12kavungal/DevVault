@@ -36,12 +36,45 @@ pub struct RecentActivityItem {
 }
 
 #[derive(Debug, Serialize)]
+pub struct RecentConnectionItem {
+    pub id: String,
+    pub server_id: String,
+    pub server_name: String,
+    pub host: String,
+    pub status: String,
+    pub started_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecentProjectItem {
+    pub id: String,
+    pub name: String,
+    pub repo_url: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecentCredentialItem {
+    pub id: String,
+    pub name: String,
+    pub secret_type: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Serialize)]
 pub struct DashboardSummary {
     pub project_count: i64,
+    pub server_count: i64,
+    pub connected_server_count: i64,
+    pub disconnected_server_count: i64,
+    pub database_count: i64,
     pub secret_count: i64,
     pub environment_count: i64,
     pub expiring_count: i64,
     pub recent_activity: Vec<RecentActivityItem>,
+    pub recent_connections: Vec<RecentConnectionItem>,
+    pub recent_projects: Vec<RecentProjectItem>,
+    pub recent_credentials: Vec<RecentCredentialItem>,
 }
 
 #[tauri::command]
@@ -91,6 +124,22 @@ pub fn get_dashboard_summary(state: State<'_, AppState>) -> AppResult<DashboardS
         [],
         |r| r.get(0),
     )?;
+    let server_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM servers WHERE deleted_at IS NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    let connected_server_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM servers WHERE deleted_at IS NULL AND last_status = 'connected'",
+        [],
+        |r| r.get(0),
+    )?;
+    let disconnected_server_count: i64 = (server_count - connected_server_count).max(0);
+    let database_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM database_connections WHERE deleted_at IS NULL",
+        [],
+        |r| r.get(0),
+    )?;
     let secret_count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM secrets WHERE deleted_at IS NULL",
         [],
@@ -108,30 +157,90 @@ pub fn get_dashboard_summary(state: State<'_, AppState>) -> AppResult<DashboardS
     )?;
 
     let mut stmt = conn.prepare(
-        "SELECT id, action, entity_type, result, detail, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 10",
+        "SELECT id, action, entity_type, result, detail, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 8",
     )?;
-    let rows = stmt.query_map([], |r| {
-        Ok(RecentActivityItem {
-            id: r.get(0)?,
-            action: r.get(1)?,
-            entity_type: r.get(2)?,
-            result: r.get(3)?,
-            detail: r.get(4)?,
-            created_at: r.get(5)?,
-        })
-    })?;
+    let recent_activity = stmt
+        .query_map([], |r| {
+            Ok(RecentActivityItem {
+                id: r.get(0)?,
+                action: r.get(1)?,
+                entity_type: r.get(2)?,
+                result: r.get(3)?,
+                detail: r.get(4)?,
+                created_at: r.get(5)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
 
-    let mut recent_activity = Vec::new();
-    for row in rows {
-        recent_activity.push(row?);
-    }
+    let mut conn_stmt = conn.prepare(
+        "SELECT h.id, h.server_id, s.name, s.host, h.status, h.started_at
+         FROM connection_history h
+         INNER JOIN servers s ON s.id = h.server_id
+         ORDER BY h.started_at DESC
+         LIMIT 5",
+    )?;
+    let recent_connections = conn_stmt
+        .query_map([], |r| {
+            Ok(RecentConnectionItem {
+                id: r.get(0)?,
+                server_id: r.get(1)?,
+                server_name: r.get(2)?,
+                host: r.get(3)?,
+                status: r.get(4)?,
+                started_at: r.get(5)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut proj_stmt = conn.prepare(
+        "SELECT id, name, repo_url, updated_at
+         FROM projects
+         WHERE deleted_at IS NULL AND is_archived = 0
+         ORDER BY updated_at DESC
+         LIMIT 5",
+    )?;
+    let recent_projects = proj_stmt
+        .query_map([], |r| {
+            Ok(RecentProjectItem {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                repo_url: r.get(2)?,
+                updated_at: r.get(3)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut cred_stmt = conn.prepare(
+        "SELECT id, name, secret_type, updated_at
+         FROM secrets
+         WHERE deleted_at IS NULL
+         ORDER BY updated_at DESC
+         LIMIT 5",
+    )?;
+    let recent_credentials = cred_stmt
+        .query_map([], |r| {
+            Ok(RecentCredentialItem {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                secret_type: r.get(2)?,
+                updated_at: r.get(3)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
 
     Ok(DashboardSummary {
         project_count,
+        server_count,
+        connected_server_count,
+        disconnected_server_count,
+        database_count,
         secret_count,
         environment_count,
         expiring_count,
         recent_activity,
+        recent_connections,
+        recent_projects,
+        recent_credentials,
     })
 }
 

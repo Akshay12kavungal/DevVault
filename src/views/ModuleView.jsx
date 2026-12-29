@@ -1,12 +1,9 @@
 import React from "react";
 import {
-  FolderKanban,
-  KeyRound,
-  Layers,
-  Users,
-  ShieldAlert,
-  History,
-  Lock,
+  Server,
+  TerminalSquare,
+  FolderOpen,
+  Database,
   ArrowLeft,
 } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
@@ -16,95 +13,56 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 const MODULE_META = {
-  projects: {
-    icon: FolderKanban,
-    title: "Projects",
+  servers: {
+    icon: Server,
+    title: "Server Manager",
     targetPhase: "Phase 3",
     summary:
-      "Organize credentials by project, link repository URLs, archive finished projects, and manage project-level environments.",
+      "Register, group, and operate remote Linux servers and VMs with SSH key, passphrase, password, SSH agent, and OpenSSH config import.",
     plannedCapabilities: [
-      "Create, edit, archive, and soft-delete projects",
-      "Search and filter projects locally offline",
-      "Attach repository URLs and descriptions",
-      "Group independent environments under each project",
+      "Add, edit, delete, and group servers by project, environment, client, or type",
+      "Mandatory SSH host-key verification backed by local `known_hosts`",
+      "Live CPU, RAM, disk usage, uptime, processes, network, and service status",
+      "Explicit confirmations before service restarts or server reboots",
     ],
   },
-  secrets: {
-    icon: KeyRound,
-    title: "Secrets Vault",
-    targetPhase: "Phase 2",
+  terminal: {
+    icon: TerminalSquare,
+    title: "SSH Terminal",
+    targetPhase: "Phase 4",
     summary:
-      "Store API keys, database URLs, GitHub tokens, AWS credentials, JWT secrets, OAuth credentials, and custom entries encrypted with AES-256-GCM.",
+      "Real interactive SSH PTY shell powered by Rust—supporting Bash/Zsh and interactive tools like vim, nano, top, htop, journalctl, docker, systemctl, git, and python.",
     plannedCapabilities: [
-      "Argon2id key derivation with random 32-byte salt",
-      "Per-secret DEK wrapping with unique 96-bit nonces and AAD",
-      "Masked values by default with explicit reveal and auto-clear copy",
-      "Version history, expiration dates, and rotation workflows",
+      "Multiple simultaneous server tabs and split terminal views",
+      "Full PTY resizing, scrollback history, search, copy/paste, and reconnect",
+      "Distinct visual banner for production server sessions",
+      "Never auto-executes pasted commands or logs credentials",
     ],
   },
-  environments: {
-    icon: Layers,
-    title: "Environments",
-    targetPhase: "Phase 3",
+  files: {
+    icon: FolderOpen,
+    title: "File Manager",
+    targetPhase: "Phase 5",
     summary:
-      "Manage isolated Development, Testing, Staging, Production, and custom environments alongside safe .env import/export workflows.",
+      "Integrated dual-pane SFTP file manager (local filesystem on the left, remote server on the right) reusing active SSH sessions.",
     plannedCapabilities: [
-      "Independent secret collections per environment",
-      "Production environment warnings and confirmation gates",
-      ".env import preview with duplicate variable detection",
-      "Export .env (0600 permissions) and .env.example templates",
+      "Browse directories, create folders, rename, and delete with confirmation",
+      "Upload/download files with progress tracking and cancel support",
+      "Edit remote text files while respecting remote filesystem permissions",
+      "Warn before overwriting production configuration files",
     ],
   },
-  team: {
-    icon: Users,
-    title: "Team Management",
-    targetPhase: "Phase 4 & 5",
-    summary:
-      "Organization-based team access control (Owner, Admin, Developer, Viewer) backed by Django REST Framework and zero-knowledge encrypted sync.",
-    plannedCapabilities: [
-      "Create organizations and invite team members",
-      "Role-based access policies per project and environment",
-      "Restrict production environment access",
-      "Revoke devices and access with clear offline-copy guidance",
-    ],
-  },
-  github: {
-    icon: ShieldAlert,
-    title: "GitHub Security",
+  databases: {
+    icon: Database,
+    title: "Database Connections",
     targetPhase: "Phase 6",
     summary:
-      "Connect GitHub via OAuth to scan accessible repositories and commits for accidentally committed credentials.",
+      "Centralized PostgreSQL, MySQL, and Redis connection manager with encrypted vault credentials and `.env` environment comparison.",
     plannedCapabilities: [
-      "List and select repositories for scanning",
-      "Detect API keys, tokens, and database passwords in files & commits",
-      "Track security finding status (open, acknowledged, resolved)",
-      "Guided manual rotation — never auto-rotates without authorization",
-    ],
-  },
-  audit: {
-    icon: History,
-    title: "Access History",
-    targetPhase: "Phase 2 & 4",
-    summary:
-      "Local and cloud security audit trail capturing logins, vault unlocks, secret access, exports, permission changes, and scans.",
-    plannedCapabilities: [
-      "Immutable local SQLite audit_logs table (schema already created)",
-      "Tracks user, project, secret ID, action, timestamp, device, outcome",
-      "Strictly excludes plaintext secret values from all log entries",
-      "Synchronized organization audit feed in Phase 4",
-    ],
-  },
-  security: {
-    icon: Lock,
-    title: "Security Settings",
-    targetPhase: "Phase 2 & 5",
-    summary:
-      "Manage master password, vault locking, OS keychain integration, encrypted backups, device registration, and key rotation.",
-    plannedCapabilities: [
-      "First-time vault creation and master password verification",
-      "Password change (re-wraps VMK without losing history)",
-      "Encrypted backup export and restore verification",
-      "Optional OS biometric unlock and brute-force lockout",
+      "Save connection profiles linked to projects and environments",
+      "Test connections, browse schemas/tables, and run read-only SQL queries",
+      "Require explicit confirmation for data-modification queries",
+      "Import/export `.env` files and compare Development vs Production variables",
     ],
   },
 };
@@ -130,8 +88,8 @@ export function ModuleView({ viewId }) {
 
       <EmptyState
         icon={Icon}
-        title={`${meta.title} is not implemented in Phase 1`}
-        description={`Phase 1 focuses exclusively on the desktop foundation (Tauri 2, React + Vite, SQLite schema, navigation, and settings). Full ${meta.title.toLowerCase()} functionality will be added in ${meta.targetPhase}.`}
+        title={`${meta.title} is scheduled for ${meta.targetPhase}`}
+        description={`Phase 1 establishes the desktop shell and SQLite v2 schema (including servers, server_groups, known_hosts, connection_history, database_connections, and env_variables). No mock data is shown here.`}
         action={
           <Button variant="secondary" size="sm" onClick={() => setActiveView("dashboard")}>
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -144,7 +102,7 @@ export function ModuleView({ viewId }) {
         <CardHeader>
           <CardTitle>Planned {meta.targetPhase} Capabilities</CardTitle>
           <CardDescription>
-            Database tables for local storage are already prepared in `src-tauri/src/db/mod.rs`.
+            Underlying SQLite tables are already initialized in `src-tauri/src/db/mod.rs`.
           </CardDescription>
         </CardHeader>
         <CardContent>

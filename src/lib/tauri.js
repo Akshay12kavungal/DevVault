@@ -78,4 +78,55 @@ export const tauriApi = {
   deleteSecret: (id) => callCommand("delete_secret", { id }),
   getSecretVersions: (secretId) => callCommand("get_secret_versions", { secretId }),
   listAuditLogs: (limit = 100) => callCommand("list_audit_logs", { limit }),
+
+  // Server Manager, Groups, OpenSSH Import & Known Hosts
+  listServerGroups: () => callCommand("list_server_groups"),
+  createServerGroup: (input) => callCommand("create_server_group", { input }),
+  deleteServerGroup: (id) => callCommand("delete_server_group", { id }),
+  listServerCredentialOptions: () => callCommand("list_server_credential_options"),
+  listServers: () => callCommand("list_servers"),
+  createServer: (input) => callCommand("create_server", { input }),
+  updateServer: (input) => callCommand("update_server", { input }),
+  deleteServer: (id) => callCommand("delete_server", { id }),
+  testServerConnection: (id) => callCommand("test_server_connection", { id }),
+  disconnectServer: (id) => callCommand("disconnect_server", { id }),
+  previewOpenSshConfig: () => callCommand("preview_openssh_config"),
+  listKnownHosts: () => callCommand("list_known_hosts"),
+  removeKnownHost: (id) => callCommand("remove_known_host", { id }),
+
+  // SSH / Local Terminal
+  startTerminalSession: (input) => callCommand("start_terminal_session", { input }),
+  sendTerminalInput: (sessionId, data) =>
+    callCommand("send_terminal_input", { sessionId, data }),
+  closeTerminalSession: (sessionId) =>
+    callCommand("close_terminal_session", { sessionId }),
+  runSshCommandOnce: (serverId, command) =>
+    callCommand("run_ssh_command_once", { serverId, command }),
+
+  // Database Connections
+  listDatabaseConnections: () => callCommand("list_database_connections"),
+  createDatabaseConnection: (input) =>
+    callCommand("create_database_connection", { input }),
+  updateDatabaseConnection: (input) =>
+    callCommand("update_database_connection", { input }),
+  deleteDatabaseConnection: (id) =>
+    callCommand("delete_database_connection", { id }),
+  testDatabaseConnection: (id) =>
+    callCommand("test_database_connection", { id }),
+
+  // Dual-Pane File Manager (local fs + remote SSH/SCP)
+  listLocalDir: (path = null) => callCommand("list_local_dir", { path }),
+  createLocalDir: (path) => callCommand("create_local_dir", { path }),
+  renameLocalEntry: (oldPath, newPath) =>
+    callCommand("rename_local_entry", { oldPath, newPath }),
+  deleteLocalEntry: (path) => callCommand("delete_local_entry", { path }),
+  readLocalTextFile: (path) => callCommand("read_local_text_file", { path }),
+  writeLocalTextFile: (path, content) =>
+    callCommand("write_local_text_file", { path, content }),
+  listRemoteDir: (serverId, path) =>
+    callCommand("list_remote_dir", { serverId, path }),
+  uploadFileScp: (serverId, localPath, remoteDir) =>
+    callCommand("upload_file_scp", { serverId, localPath, remoteDir }),
+  downloadFileScp: (serverId, remotePath, localDir) =>
+    callCommand("download_file_scp", { serverId, remotePath, localDir }),
 };

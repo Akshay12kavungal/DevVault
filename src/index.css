@@ -4,6 +4,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --background: 210 20% 98%;
     --foreground: 222 47% 11%;
     --surface: 0 0% 100%;
@@ -30,6 +31,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --background: 222 24% 7%;
     --foreground: 210 20% 94%;
     --surface: 222 22% 10%;
@@ -67,6 +69,32 @@
 
   body {
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Ensure native <select> dropdowns & options remain readable in WebKitGTK/Chromium dark mode */
+  select {
+    background-color: hsl(var(--surface-elevated));
+    color: hsl(var(--foreground));
+  }
+
+  select option,
+  select optgroup {
+    background-color: hsl(var(--surface));
+    color: hsl(var(--foreground));
+  }
+
+  .dark select,
+  .dark select option,
+  .dark select optgroup {
+    color-scheme: dark;
+    background-color: #141922;
+    color: #eef2f6;
+  }
+
+  .dark select option:checked,
+  .dark select option:hover {
+    background-color: #1f2937;
+    color: #ffffff;
   }
 }
 

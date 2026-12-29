@@ -23,7 +23,7 @@ export function Topbar() {
           {currentNav?.label || "DevVault"}
         </h1>
         <Badge variant="primary" className="hidden sm:inline-flex">
-          Local Edition · All 9 Views Live
+          Phase 1 · Offline Desktop Core
         </Badge>
       </div>
 
@@ -34,7 +34,7 @@ export function Topbar() {
             ? vaultStatus.is_unlocked
               ? "Unlocked"
               : "Locked"
-            : "Local Only"}
+            : "Setup Required"}
         </Badge>
 
         {isDesktopRuntime && (
@@ -42,8 +42,8 @@ export function Topbar() {
             variant="ghost"
             size="icon"
             onClick={refreshDashboard}
-            title="Refresh local vault status"
-            aria-label="Refresh local vault status"
+            title="Refresh local status"
+            aria-label="Refresh local status"
           >
             <RefreshCw className="h-4 w-4 text-muted-foreground" />
           </Button>

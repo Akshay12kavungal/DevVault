@@ -2,7 +2,7 @@ use crate::error::AppResult;
 use rusqlite::Connection;
 use std::path::Path;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 1;
+pub const CURRENT_SCHEMA_VERSION: i64 = 2;
 
 pub fn initialize(db_path: &Path) -> AppResult<Connection> {
     let conn = Connection::open(db_path)?;
@@ -173,6 +173,101 @@ fn run_migrations(conn: &Connection) -> AppResult<()> {
             resolved_at     TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS server_groups (
+            id              TEXT PRIMARY KEY,
+            name            TEXT NOT NULL UNIQUE,
+            group_type      TEXT NOT NULL CHECK (group_type IN ('project', 'environment', 'client', 'server_type')),
+            description     TEXT NOT NULL DEFAULT '',
+            created_at      TEXT NOT NULL,
+            updated_at      TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS servers (
+            id                  TEXT PRIMARY KEY,
+            name                TEXT NOT NULL,
+            host                TEXT NOT NULL,
+            port                INTEGER NOT NULL DEFAULT 22 CHECK (port BETWEEN 1 AND 65535),
+            username            TEXT NOT NULL,
+            auth_method         TEXT NOT NULL CHECK (auth_method IN ('ssh_key', 'ssh_key_passphrase', 'password', 'ssh_agent', 'openssh_import')),
+            credential_id       TEXT,
+            project_id          TEXT,
+            environment_id      TEXT,
+            group_id            TEXT,
+            environment_kind    TEXT NOT NULL DEFAULT 'development' CHECK (environment_kind IN ('development', 'testing', 'staging', 'production', 'custom')),
+            description         TEXT NOT NULL DEFAULT '',
+            tags                TEXT NOT NULL DEFAULT '',
+            last_connected_at   TEXT,
+            last_status         TEXT NOT NULL DEFAULT 'disconnected' CHECK (last_status IN ('connected', 'disconnected', 'error')),
+            created_at          TEXT NOT NULL,
+            updated_at          TEXT NOT NULL,
+            deleted_at          TEXT,
+            FOREIGN KEY (credential_id) REFERENCES secrets(id) ON DELETE SET NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+            FOREIGN KEY (environment_id) REFERENCES environments(id) ON DELETE SET NULL,
+            FOREIGN KEY (group_id) REFERENCES server_groups(id) ON DELETE SET NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS known_hosts (
+            id                  TEXT PRIMARY KEY,
+            host                TEXT NOT NULL,
+            port                INTEGER NOT NULL DEFAULT 22,
+            key_type            TEXT NOT NULL,
+            fingerprint_sha256  TEXT NOT NULL,
+            public_key          TEXT NOT NULL,
+            trusted_at          TEXT NOT NULL,
+            last_seen_at        TEXT NOT NULL,
+            UNIQUE (host, port, key_type)
+        );
+
+        CREATE TABLE IF NOT EXISTS connection_history (
+            id              TEXT PRIMARY KEY,
+            server_id       TEXT NOT NULL,
+            started_at      TEXT NOT NULL,
+            ended_at        TEXT,
+            status          TEXT NOT NULL CHECK (status IN ('connected', 'disconnected', 'failed', 'host_key_rejected')),
+            exit_reason     TEXT NOT NULL DEFAULT '',
+            client_os       TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS database_connections (
+            id              TEXT PRIMARY KEY,
+            project_id      TEXT,
+            environment_id  TEXT,
+            name            TEXT NOT NULL,
+            engine          TEXT NOT NULL CHECK (engine IN ('postgresql', 'mysql', 'redis')),
+            host            TEXT NOT NULL,
+            port            INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+            database_name   TEXT NOT NULL DEFAULT '',
+            username        TEXT NOT NULL DEFAULT '',
+            credential_id   TEXT,
+            ssl_mode        TEXT NOT NULL DEFAULT 'prefer',
+            read_only       INTEGER NOT NULL DEFAULT 1,
+            created_at      TEXT NOT NULL,
+            updated_at      TEXT NOT NULL,
+            deleted_at      TEXT,
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+            FOREIGN KEY (environment_id) REFERENCES environments(id) ON DELETE SET NULL,
+            FOREIGN KEY (credential_id) REFERENCES secrets(id) ON DELETE SET NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS env_variables (
+            id                  TEXT PRIMARY KEY,
+            project_id          TEXT NOT NULL,
+            environment_id      TEXT NOT NULL,
+            key                 TEXT NOT NULL,
+            encrypted_value     BLOB NOT NULL,
+            nonce               BLOB NOT NULL,
+            wrapped_dek         BLOB NOT NULL,
+            wrapped_dek_nonce   BLOB NOT NULL,
+            is_secret           INTEGER NOT NULL DEFAULT 1,
+            description         TEXT NOT NULL DEFAULT '',
+            updated_at          TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+            FOREIGN KEY (environment_id) REFERENCES environments(id) ON DELETE CASCADE,
+            UNIQUE (environment_id, key)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_environments_project ON environments(project_id);
         CREATE INDEX IF NOT EXISTS idx_secrets_project ON secrets(project_id);
         CREATE INDEX IF NOT EXISTS idx_secrets_env ON secrets(environment_id);
@@ -181,6 +276,13 @@ fn run_migrations(conn: &Connection) -> AppResult<()> {
         CREATE INDEX IF NOT EXISTS idx_members_org ON organization_members(organization_id);
         CREATE INDEX IF NOT EXISTS idx_invitations_org ON invitations(organization_id);
         CREATE INDEX IF NOT EXISTS idx_findings_status ON security_findings(status);
+        CREATE INDEX IF NOT EXISTS idx_servers_project ON servers(project_id);
+        CREATE INDEX IF NOT EXISTS idx_servers_group ON servers(group_id);
+        CREATE INDEX IF NOT EXISTS idx_servers_status ON servers(last_status);
+        CREATE INDEX IF NOT EXISTS idx_known_hosts_lookup ON known_hosts(host, port);
+        CREATE INDEX IF NOT EXISTS idx_conn_history_server ON connection_history(server_id, started_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_db_conn_project ON database_connections(project_id);
+        CREATE INDEX IF NOT EXISTS idx_env_vars_env ON env_variables(environment_id);
         ",
     )?;
 
@@ -213,11 +315,11 @@ mod tests {
 
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('vault_meta','projects','environments','secrets','secret_versions','audit_logs','app_settings','organizations','organization_members','invitations','security_findings')",
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('vault_meta','projects','environments','secrets','secret_versions','audit_logs','app_settings','organizations','organization_members','invitations','security_findings','server_groups','servers','known_hosts','connection_history','database_connections','env_variables')",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 11);
+        assert_eq!(count, 17);
     }
 }

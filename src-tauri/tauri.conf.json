@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "DevVault – Secrets Manager",
+        "title": "DevVault – Developer Vault & Server Manager",
         "width": 1280,
         "height": 820,
         "minWidth": 960,
@@ -28,15 +28,15 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "appimage", "rpm", "nsis", "msi"],
+    "targets": ["deb", "appimage", "rpm", "nsis", "msi", "dmg", "app"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico"
     ],
     "category": "DeveloperTool",
-    "shortDescription": "Secure local-first developer secrets manager",
-    "longDescription": "DevVault is a cross-platform, encrypted desktop vault for managing API keys, database credentials, environment variables, and team secrets.",
+    "shortDescription": "Secure developer vault and SSH server manager",
+    "longDescription": "DevVault is a cross-platform desktop application for securely managing developer credentials, SSH connections, remote Linux servers, SFTP file transfers, and database connections.",
     "linux": {
       "deb": {
         "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libsecret-1-0"]

@@ -2,12 +2,11 @@ import React from "react";
 import {
   LayoutDashboard,
   FolderKanban,
+  Server,
+  TerminalSquare,
+  FolderOpen,
   KeyRound,
-  Layers,
-  Users,
-  ShieldAlert,
-  History,
-  Lock,
+  Database,
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
@@ -19,20 +18,19 @@ import { NAV_ITEMS, useAppStore } from "@/store/useAppStore";
 const ICON_MAP = {
   dashboard: LayoutDashboard,
   projects: FolderKanban,
+  servers: Server,
+  terminal: TerminalSquare,
+  files: FolderOpen,
   secrets: KeyRound,
-  environments: Layers,
-  team: Users,
-  github: ShieldAlert,
-  audit: History,
-  security: Lock,
+  databases: Database,
   settings: Settings,
 };
 
 const GROUPS = [
-  { id: "core", label: "Workspace" },
-  { id: "org", label: "Organization" },
-  { id: "security", label: "Security & Audit" },
-  { id: "settings", label: "Configuration" },
+  { id: "overview", label: "Overview" },
+  { id: "workspace", label: "Infrastructure" },
+  { id: "data", label: "Vault & Data" },
+  { id: "config", label: "System" },
 ];
 
 export function Sidebar() {
@@ -62,7 +60,7 @@ export function Sidebar() {
                 DevVault
               </div>
               <div className="mt-1 truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                Secrets Manager
+                Vault &amp; Servers
               </div>
             </div>
           )}
@@ -72,7 +70,7 @@ export function Sidebar() {
           <button
             type="button"
             onClick={toggleSidebar}
-            title="Collapse sidebar"
+            title="Collapse sidebar (Ctrl+B)"
             className="rounded-md p-1 text-muted-foreground hover:bg-surface-hover hover:text-foreground"
           >
             <PanelLeftClose className="h-4 w-4" />
@@ -140,7 +138,7 @@ export function Sidebar() {
           <button
             type="button"
             onClick={toggleSidebar}
-            title="Expand sidebar"
+            title="Expand sidebar (Ctrl+B)"
             className="flex w-full items-center justify-center rounded-md py-1.5 text-muted-foreground hover:bg-surface-hover hover:text-foreground"
           >
             <PanelLeftOpen className="h-4 w-4" />

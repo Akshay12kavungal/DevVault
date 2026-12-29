@@ -2,15 +2,14 @@ import { create } from "zustand";
 import { tauriApi, isTauriRuntime } from "@/lib/tauri";
 
 export const NAV_ITEMS = [
-  { id: "dashboard", label: "Dashboard", shortcut: "1", group: "core" },
-  { id: "projects", label: "Projects", shortcut: "2", group: "core" },
-  { id: "secrets", label: "Secrets Vault", shortcut: "3", group: "core" },
-  { id: "environments", label: "Environments", shortcut: "4", group: "core" },
-  { id: "team", label: "Team Management", shortcut: "5", group: "org" },
-  { id: "github", label: "GitHub Security", shortcut: "6", group: "security" },
-  { id: "audit", label: "Access History", shortcut: "7", group: "security" },
-  { id: "security", label: "Security Settings", shortcut: "8", group: "settings" },
-  { id: "settings", label: "Application Settings", shortcut: "9", group: "settings" },
+  { id: "dashboard", label: "Dashboard", shortcut: "1", group: "overview" },
+  { id: "projects", label: "Projects", shortcut: "2", group: "workspace" },
+  { id: "servers", label: "Server Manager", shortcut: "3", group: "workspace" },
+  { id: "terminal", label: "SSH Terminal", shortcut: "4", group: "workspace" },
+  { id: "files", label: "File Manager", shortcut: "5", group: "workspace" },
+  { id: "secrets", label: "Credentials Vault", shortcut: "6", group: "data" },
+  { id: "databases", label: "Database Connections", shortcut: "7", group: "data" },
+  { id: "settings", label: "Settings", shortcut: "8", group: "config" },
 ];
 
 export const useAppStore = create((set, get) => ({
@@ -21,14 +20,26 @@ export const useAppStore = create((set, get) => ({
   isLoading: true,
   error: null,
 
+  // Active SSH session tracking for the status bar (populated in Phases 3-4)
+  activeServerName: null,
+  activeSessionCount: 0,
+  syncStatus: "offline",
+
   systemInfo: null,
   vaultStatus: null,
   dashboard: {
     project_count: 0,
+    server_count: 0,
+    connected_server_count: 0,
+    disconnected_server_count: 0,
+    database_count: 0,
     secret_count: 0,
     environment_count: 0,
     expiring_count: 0,
     recent_activity: [],
+    recent_connections: [],
+    recent_projects: [],
+    recent_credentials: [],
   },
   settings: {
     theme: "dark",
