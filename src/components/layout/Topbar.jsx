@@ -23,7 +23,7 @@ export function Topbar() {
           {currentNav?.label || "DevVault"}
         </h1>
         <Badge variant="primary" className="hidden sm:inline-flex">
-          Phase 1 · Foundation
+          Local Edition · All 9 Views Live
         </Badge>
       </div>
 

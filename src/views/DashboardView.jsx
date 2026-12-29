@@ -18,9 +18,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { formatTimestamp } from "@/lib/utils";
 
 const ROADMAP_PHASES = [
-  { phase: "Phase 1", name: "Desktop Foundation", status: "active", desc: "Tauri 2, React, Vite, SQLite schema, desktop shell" },
-  { phase: "Phase 2", name: "Local Secure Vault", status: "upcoming", desc: "Argon2id, AES-256-GCM, master password, secret CRUD, auto-lock" },
-  { phase: "Phase 3", name: "Projects & .env Manager", status: "upcoming", desc: "Project/Environment CRUD, .env import/export, diff & filters" },
+  { phase: "Phase 1", name: "Desktop Foundation", status: "done", desc: "Tauri 2, React, Vite, SQLite schema, desktop shell" },
+  { phase: "Phase 2", name: "Local Secure Vault", status: "done", desc: "Argon2id, AES-256-GCM, master password, secret CRUD, auto-lock" },
+  { phase: "Phase 3", name: "Projects & .env Manager", status: "active", desc: "Project/Environment CRUD, .env import/export, diff & filters" },
   { phase: "Phase 4", name: "Django Cloud Backend", status: "upcoming", desc: "DRF, PostgreSQL, JWT auth, orgs, RBAC, audit logs" },
   { phase: "Phase 5", name: "Encrypted Synchronization", status: "upcoming", desc: "Client-side E2E sync, conflicts, device revocation, backups" },
   { phase: "Phase 6", name: "GitHub & Security Alerts", status: "upcoming", desc: "OAuth, secret scanning, expiration alerts, rotation" },
@@ -141,7 +141,7 @@ export function DashboardView() {
               <EmptyState
                 icon={Activity}
                 title="No audit events yet"
-                description="Once Phase 2 adds vault creation, unlocking, and secret CRUD operations, every action will be logged here with timestamp and outcome."
+                description="Create or unlock your vault in Secrets Vault to start recording security events here with timestamp and outcome."
               />
             ) : (
               <ul className="divide-y divide-border">
@@ -247,8 +247,20 @@ export function DashboardView() {
                   <span className="font-mono text-[11px] font-semibold text-foreground">
                     {item.phase}
                   </span>
-                  <Badge variant={item.status === "active" ? "primary" : "default"}>
-                    {item.status === "active" ? "Current" : "Planned"}
+                  <Badge
+                    variant={
+                      item.status === "done"
+                        ? "success"
+                        : item.status === "active"
+                        ? "primary"
+                        : "default"
+                    }
+                  >
+                    {item.status === "done"
+                      ? "Done"
+                      : item.status === "active"
+                      ? "Current"
+                      : "Planned"}
                   </Badge>
                 </div>
                 <div className="mt-1.5 text-xs font-semibold text-foreground">{item.name}</div>

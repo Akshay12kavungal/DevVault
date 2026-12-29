@@ -1,4 +1,6 @@
+pub mod audit;
 pub mod commands;
+pub mod crypto;
 pub mod db;
 pub mod error;
 pub mod state;
@@ -31,6 +33,42 @@ pub fn run() {
             commands::system::get_dashboard_summary,
             commands::system::get_app_settings,
             commands::system::set_app_setting,
+            commands::vault::create_vault,
+            commands::vault::unlock_vault,
+            commands::vault::lock_vault,
+            commands::vault::change_master_password,
+            commands::secrets::list_projects_and_envs,
+            commands::secrets::list_secrets,
+            commands::secrets::create_secret,
+            commands::secrets::update_secret,
+            commands::secrets::reveal_secret,
+            commands::secrets::copy_secret,
+            commands::secrets::delete_secret,
+            commands::secrets::get_secret_versions,
+            commands::secrets::list_audit_logs,
+            commands::projects::list_projects,
+            commands::projects::create_project,
+            commands::projects::update_project,
+            commands::projects::toggle_archive_project,
+            commands::projects::delete_project,
+            commands::projects::list_environments,
+            commands::projects::create_environment,
+            commands::projects::update_environment,
+            commands::projects::delete_environment,
+            commands::team::list_organizations,
+            commands::team::create_organization,
+            commands::team::delete_organization,
+            commands::team::list_team_members,
+            commands::team::list_invitations,
+            commands::team::invite_member,
+            commands::team::accept_invitation,
+            commands::team::revoke_invitation,
+            commands::team::update_member_role,
+            commands::team::toggle_member_status,
+            commands::github::list_security_findings,
+            commands::github::scan_local_path,
+            commands::github::update_finding_status,
+            commands::github::clear_resolved_findings,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DevVault desktop application");

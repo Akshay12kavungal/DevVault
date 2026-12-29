@@ -60,7 +60,7 @@ pub fn get_system_info(state: State<'_, AppState>) -> AppResult<SystemInfo> {
 #[tauri::command]
 pub fn get_vault_status(state: State<'_, AppState>) -> AppResult<VaultStatus> {
     let conn = state.db.lock().map_err(|_| AppError::Lock)?;
-    let is_unlocked = *state.is_unlocked.lock().map_err(|_| AppError::Lock)?;
+    let is_unlocked = state.is_unlocked();
 
     let row: Option<(String, Option<String>)> = conn
         .query_row(

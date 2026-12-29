@@ -127,11 +127,60 @@ fn run_migrations(conn: &Connection) -> AppResult<()> {
             updated_at  TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS organizations (
+            id              TEXT PRIMARY KEY,
+            name            TEXT NOT NULL,
+            slug            TEXT NOT NULL UNIQUE,
+            description     TEXT NOT NULL DEFAULT '',
+            created_at      TEXT NOT NULL,
+            updated_at      TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS organization_members (
+            id              TEXT PRIMARY KEY,
+            organization_id TEXT NOT NULL,
+            full_name       TEXT NOT NULL,
+            email           TEXT NOT NULL,
+            role            TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'developer', 'viewer')),
+            status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+            created_at      TEXT NOT NULL,
+            updated_at      TEXT NOT NULL,
+            FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+            UNIQUE (organization_id, email)
+        );
+
+        CREATE TABLE IF NOT EXISTS invitations (
+            id              TEXT PRIMARY KEY,
+            organization_id TEXT NOT NULL,
+            email           TEXT NOT NULL,
+            role            TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'developer', 'viewer')),
+            status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'revoked')),
+            created_at      TEXT NOT NULL,
+            expires_at      TEXT NOT NULL,
+            FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS security_findings (
+            id              TEXT PRIMARY KEY,
+            source_label    TEXT NOT NULL,
+            file_path       TEXT NOT NULL,
+            line_number     INTEGER NOT NULL,
+            rule_id         TEXT NOT NULL,
+            severity        TEXT NOT NULL CHECK (severity IN ('critical', 'high', 'medium', 'low')),
+            match_preview   TEXT NOT NULL,
+            status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'acknowledged', 'resolved', 'false_positive')),
+            detected_at     TEXT NOT NULL,
+            resolved_at     TEXT
+        );
+
         CREATE INDEX IF NOT EXISTS idx_environments_project ON environments(project_id);
         CREATE INDEX IF NOT EXISTS idx_secrets_project ON secrets(project_id);
         CREATE INDEX IF NOT EXISTS idx_secrets_env ON secrets(environment_id);
         CREATE INDEX IF NOT EXISTS idx_secrets_expires ON secrets(expires_at);
         CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_logs(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_members_org ON organization_members(organization_id);
+        CREATE INDEX IF NOT EXISTS idx_invitations_org ON invitations(organization_id);
+        CREATE INDEX IF NOT EXISTS idx_findings_status ON security_findings(status);
         ",
     )?;
 
@@ -164,11 +213,11 @@ mod tests {
 
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('vault_meta','projects','environments','secrets','secret_versions','audit_logs','app_settings')",
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('vault_meta','projects','environments','secrets','secret_versions','audit_logs','app_settings','organizations','organization_members','invitations','security_findings')",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 7);
+        assert_eq!(count, 11);
     }
 }
