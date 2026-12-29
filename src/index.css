@@ -1,0 +1,90 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 20% 98%;
+    --foreground: 222 47% 11%;
+    --surface: 0 0% 100%;
+    --surface-elevated: 210 20% 96%;
+    --surface-hover: 210 18% 93%;
+    --primary: 160 84% 34%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 20% 94%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 20% 94%;
+    --muted-foreground: 215 16% 45%;
+    --accent: 160 40% 93%;
+    --accent-foreground: 160 84% 24%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --warning: 38 92% 45%;
+    --warning-foreground: 0 0% 100%;
+    --success: 160 84% 34%;
+    --success-foreground: 0 0% 100%;
+    --border: 214 20% 88%;
+    --input: 214 20% 88%;
+    --ring: 160 84% 34%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 222 24% 7%;
+    --foreground: 210 20% 94%;
+    --surface: 222 22% 10%;
+    --surface-elevated: 222 20% 13%;
+    --surface-hover: 222 18% 16%;
+    --primary: 160 72% 42%;
+    --primary-foreground: 222 47% 7%;
+    --secondary: 222 18% 15%;
+    --secondary-foreground: 210 20% 92%;
+    --muted: 222 18% 14%;
+    --muted-foreground: 215 15% 58%;
+    --accent: 160 40% 14%;
+    --accent-foreground: 160 72% 62%;
+    --destructive: 0 65% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --warning: 38 92% 54%;
+    --warning-foreground: 222 47% 7%;
+    --success: 160 72% 42%;
+    --success-foreground: 222 47% 7%;
+    --border: 222 16% 18%;
+    --input: 222 16% 20%;
+    --ring: 160 72% 42%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Subtle developer-tool scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.5);
+}
