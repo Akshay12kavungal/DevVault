@@ -11,6 +11,7 @@ import { FileManagerView } from "@/views/FileManagerView";
 import { SecretsVaultView } from "@/views/SecretsVaultView";
 import { DatabaseConnectionsView } from "@/views/DatabaseConnectionsView";
 import { SettingsView } from "@/views/SettingsView";
+import { VaultGate } from "@/components/vault/VaultGate";
 import { NAV_ITEMS, useAppStore } from "@/store/useAppStore";
 import { tauriApi } from "@/lib/tauri";
 
@@ -22,6 +23,7 @@ export default function App() {
     bootstrap,
     refreshDashboard,
     isLoading,
+    isDesktopRuntime,
     error,
     vaultStatus,
     settings,
@@ -79,17 +81,6 @@ export default function App() {
   }, [setActiveView, toggleSidebar]);
 
   const renderView = () => {
-    if (isLoading) {
-      return (
-        <div className="flex h-full items-center justify-center">
-          <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            <span>Initializing DevVault local runtime...</span>
-          </div>
-        </div>
-      );
-    }
-
     if (activeView === "dashboard") return <DashboardView />;
     if (activeView === "projects") return <ProjectsView />;
     if (activeView === "servers") return <ServerManagerView />;
@@ -100,6 +91,37 @@ export default function App() {
     if (activeView === "settings") return <SettingsView />;
     return <DashboardView />;
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-background text-foreground">
+        <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <span>Initializing DevVault local runtime...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // First-step master password authentication gate before entering the app.
+  if (isDesktopRuntime && !vaultStatus?.is_unlocked) {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-background px-4 text-foreground">
+        <div className="w-full max-w-md">
+          {error && (
+            <div
+              role="alert"
+              className="mb-4 flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-foreground"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              <div className="leading-relaxed">{error}</div>
+            </div>
+          )}
+          <VaultGate />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">

@@ -91,6 +91,10 @@ export const tauriApi = {
   testServerConnection: (id) => callCommand("test_server_connection", { id }),
   disconnectServer: (id) => callCommand("disconnect_server", { id }),
   previewOpenSshConfig: () => callCommand("preview_openssh_config"),
+  previewServerHostKey: (serverId) =>
+    callCommand("preview_server_host_key", { serverId }),
+  trustServerHostKey: (preview) =>
+    callCommand("trust_server_host_key", { preview }),
   listKnownHosts: () => callCommand("list_known_hosts"),
   removeKnownHost: (id) => callCommand("remove_known_host", { id }),
 
@@ -98,6 +102,8 @@ export const tauriApi = {
   startTerminalSession: (input) => callCommand("start_terminal_session", { input }),
   sendTerminalInput: (sessionId, data) =>
     callCommand("send_terminal_input", { sessionId, data }),
+  resizeTerminalSession: (sessionId, cols, rows) =>
+    callCommand("resize_terminal_session", { sessionId, cols, rows }),
   closeTerminalSession: (sessionId) =>
     callCommand("close_terminal_session", { sessionId }),
   runSshCommandOnce: (serverId, command) =>

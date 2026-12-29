@@ -1,13 +1,17 @@
 use crate::audit;
+use crate::crypto::{decrypt_with_aad, encrypt_with_aad, random_key, secret_aad, unwrap_key, wrap_key};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader, Read};
+use sha2::{Digest, Sha256};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::{Duration, Instant};
 use tauri::State;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 const VALID_GROUP_TYPES: &[&str] = &["project", "environment", "client", "server_type"];
 const VALID_AUTH_METHODS: &[&str] = &[
@@ -80,6 +84,8 @@ pub struct CreateServerInput {
     pub description: String,
     #[serde(default)]
     pub tags: String,
+    /// Optional password or private key to encrypt and store in the vault.
+    pub inline_secret: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -99,6 +105,8 @@ pub struct UpdateServerInput {
     pub description: String,
     #[serde(default)]
     pub tags: String,
+    /// Optional new password or private key to encrypt and store in the vault.
+    pub inline_secret: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -351,6 +359,187 @@ pub fn list_servers(state: State<'_, AppState>) -> AppResult<Vec<ServerRecord>> 
     Ok(rows)
 }
 
+fn ensure_server_project_and_env(
+    conn: &rusqlite::Connection,
+    project_id: Option<&str>,
+    env_kind: &str,
+) -> AppResult<(String, String)> {
+    let now = chrono::Utc::now().to_rfc3339();
+    let pid = if let Some(p) = project_id {
+        p.to_string()
+    } else {
+        let existing: Option<String> = conn
+            .query_row(
+                "SELECT id FROM projects WHERE slug = 'servers-vault' AND deleted_at IS NULL LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .ok();
+        if let Some(id) = existing {
+            id
+        } else {
+            let new_pid = Uuid::new_v4().to_string();
+            conn.execute(
+                "INSERT INTO projects (id, name, slug, description, repo_url, is_archived, created_at, updated_at)
+                 VALUES (?1, 'Servers', 'servers-vault', 'Auto-created container for inline server credentials', '', 0, ?2, ?2)",
+                (&new_pid, &now),
+            )?;
+            new_pid
+        }
+    };
+
+    let existing_env: Option<String> = conn
+        .query_row(
+            "SELECT id FROM environments WHERE project_id = ?1 AND kind = ?2 AND deleted_at IS NULL LIMIT 1",
+            (&pid, env_kind),
+            |r| r.get(0),
+        )
+        .ok();
+
+    let eid = if let Some(id) = existing_env {
+        id
+    } else {
+        let new_eid = Uuid::new_v4().to_string();
+        let env_name = format!(
+            "{}{}",
+            env_kind.chars().next().unwrap_or('d').to_ascii_uppercase(),
+            &env_kind[1..]
+        );
+        conn.execute(
+            "INSERT INTO environments (id, project_id, name, kind, is_protected, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+            (
+                &new_eid,
+                &pid,
+                &env_name,
+                env_kind,
+                if env_kind == "production" { 1 } else { 0 },
+                &now,
+            ),
+        )?;
+        new_eid
+    };
+
+    Ok((pid, eid))
+}
+
+fn store_inline_server_secret(
+    state: &AppState,
+    conn: &rusqlite::Connection,
+    server_name: &str,
+    env_kind: &str,
+    project_id: Option<&str>,
+    auth_method: &str,
+    secret_value: &str,
+) -> AppResult<String> {
+    let vmk = state.require_vmk()?;
+    let (pid, eid) = ensure_server_project_and_env(conn, project_id, env_kind)?;
+
+    let secret_id = Uuid::new_v4().to_string();
+    let version = 1i64;
+    let aad = secret_aad(&secret_id, &eid, version);
+    let dek = random_key();
+    let enc_value = encrypt_with_aad(&dek, secret_value.as_bytes(), &aad)?;
+    let wrapped_dek = wrap_key(&vmk, &dek, &aad)?;
+    let now = chrono::Utc::now().to_rfc3339();
+
+    let secret_type = match auth_method {
+        "password" => "ssh_password",
+        "ssh_key" | "ssh_key_passphrase" => "ssh_private_key",
+        _ => "ssh_credential",
+    };
+
+    let base_name = format!(
+        "SSH_{}_{}",
+        server_name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '_' })
+            .collect::<String>(),
+        &secret_id[..6].to_ascii_uppercase()
+    );
+
+    conn.execute(
+        "INSERT INTO secrets (
+            id, project_id, environment_id, name, secret_type, description,
+            encrypted_value, nonce, wrapped_dek, wrapped_dek_nonce,
+            version, owner_label, created_at, updated_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'local', ?12, ?12)",
+        rusqlite::params![
+            secret_id,
+            pid,
+            eid,
+            base_name,
+            secret_type,
+            format!("Server credential for '{}'", server_name),
+            enc_value.ciphertext,
+            enc_value.nonce.as_slice(),
+            wrapped_dek.ciphertext,
+            wrapped_dek.nonce.as_slice(),
+            version,
+            now,
+        ],
+    )?;
+
+    let ver_id = Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO secret_versions (
+            id, secret_id, version, encrypted_value, nonce, wrapped_dek, wrapped_dek_nonce, created_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        rusqlite::params![
+            ver_id,
+            secret_id,
+            version,
+            enc_value.ciphertext,
+            enc_value.nonce.as_slice(),
+            wrapped_dek.ciphertext,
+            wrapped_dek.nonce.as_slice(),
+            now,
+        ],
+    )?;
+
+    Ok(secret_id)
+}
+
+/// Decrypts a saved server credential transiently in memory for SSH authentication.
+pub fn decrypt_server_credential(
+    state: &AppState,
+    credential_id: &str,
+) -> AppResult<Zeroizing<String>> {
+    let vmk = state.require_vmk()?;
+    let conn = state.db.lock().map_err(|_| AppError::Lock)?;
+    let (env_id, version, ct, nonce, wrapped_dek, wrapped_dek_nonce): (
+        String,
+        i64,
+        Vec<u8>,
+        Vec<u8>,
+        Vec<u8>,
+        Vec<u8>,
+    ) = conn
+        .query_row(
+            "SELECT environment_id, version, encrypted_value, nonce, wrapped_dek, wrapped_dek_nonce
+             FROM secrets WHERE id = ?1 AND deleted_at IS NULL",
+            [credential_id],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
+        )
+        .map_err(|_| AppError::NotFound("Linked server credential not found.".into()))?;
+
+    let aad = secret_aad(credential_id, &env_id, version);
+    let dek = unwrap_key(&vmk, &wrapped_dek, &wrapped_dek_nonce, &aad)?;
+    let plaintext = decrypt_with_aad(&dek, &ct, &nonce, &aad)?;
+    let text = String::from_utf8(plaintext.to_vec())
+        .map_err(|_| AppError::Crypto("Credential is not valid UTF-8.".into()))?;
+    Ok(Zeroizing::new(text))
+}
+
 #[tauri::command]
 pub fn create_server(state: State<'_, AppState>, input: CreateServerInput) -> AppResult<String> {
     validate_server_fields(
@@ -364,12 +553,24 @@ pub fn create_server(state: State<'_, AppState>, input: CreateServerInput) -> Ap
 
     let id = Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
-    let cred_id = normalize_opt(input.credential_id);
+    let mut cred_id = normalize_opt(input.credential_id);
     let proj_id = normalize_opt(input.project_id);
     let env_id = normalize_opt(input.environment_id);
     let group_id = normalize_opt(input.group_id);
 
     let conn = state.db.lock().map_err(|_| AppError::Lock)?;
+    if let Some(secret_val) = normalize_opt(input.inline_secret) {
+        let new_cid = store_inline_server_secret(
+            &state,
+            &conn,
+            input.name.trim(),
+            &input.environment_kind,
+            proj_id.as_deref(),
+            &input.auth_method,
+            &secret_val,
+        )?;
+        cred_id = Some(new_cid);
+    }
     conn.execute(
         "INSERT INTO servers (
             id, name, host, port, username, auth_method, credential_id,
@@ -421,12 +622,24 @@ pub fn update_server(state: State<'_, AppState>, input: UpdateServerInput) -> Ap
     )?;
 
     let now = chrono::Utc::now().to_rfc3339();
-    let cred_id = normalize_opt(input.credential_id);
+    let mut cred_id = normalize_opt(input.credential_id);
     let proj_id = normalize_opt(input.project_id);
     let env_id = normalize_opt(input.environment_id);
     let group_id = normalize_opt(input.group_id);
 
     let conn = state.db.lock().map_err(|_| AppError::Lock)?;
+    if let Some(secret_val) = normalize_opt(input.inline_secret) {
+        let new_cid = store_inline_server_secret(
+            &state,
+            &conn,
+            input.name.trim(),
+            &input.environment_kind,
+            proj_id.as_deref(),
+            &input.auth_method,
+            &secret_val,
+        )?;
+        cred_id = Some(new_cid);
+    }
     let affected = conn.execute(
         "UPDATE servers
          SET name = ?1, host = ?2, port = ?3, username = ?4, auth_method = ?5,
@@ -710,6 +923,183 @@ pub fn preview_openssh_config() -> AppResult<Vec<OpenSshEntry>> {
         }
     }
     Ok(parse_openssh_config_content(&content))
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct HostKeyPreview {
+    pub host: String,
+    pub port: i64,
+    pub key_type: String,
+    pub fingerprint_sha256: String,
+    pub raw_line: String,
+    pub public_key: String,
+    pub already_trusted: bool,
+    pub changed: bool,
+    pub stored_fingerprint: Option<String>,
+}
+
+fn sha256_fingerprint_from_b64(key_b64: &str) -> String {
+    // Simple RFC 4648 base64 decode for computing SHA-256 fingerprint of OpenSSH wire key.
+    let mut bytes = Vec::with_capacity(key_b64.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for b in key_b64.bytes() {
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            _ => continue,
+        };
+        buf = (buf << 6) | val as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((buf >> bits) as u8);
+        }
+    }
+    let digest = Sha256::digest(&bytes);
+    format!("SHA256:{:x}", digest)
+}
+
+#[tauri::command]
+pub fn preview_server_host_key(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> AppResult<HostKeyPreview> {
+    let (host, port) = {
+        let conn = state.db.lock().map_err(|_| AppError::Lock)?;
+        conn.query_row(
+            "SELECT host, port FROM servers WHERE id = ?1 AND deleted_at IS NULL",
+            [&server_id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+        )
+        .map_err(|_| AppError::NotFound("Server not found.".into()))?
+    };
+
+    let out = Command::new("ssh-keyscan")
+        .arg("-T")
+        .arg("5")
+        .arg("-p")
+        .arg(port.to_string())
+        .arg("-t")
+        .arg("ed25519,rsa,ecdsa")
+        .arg(&host)
+        .output()
+        .map_err(|e| AppError::Validation(format!("Failed to run ssh-keyscan: {}", e)))?;
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let line = stdout
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#'))
+        .ok_or_else(|| {
+            AppError::Validation(format!(
+                "Could not fetch SSH host key from {}:{} (is sshd reachable?).",
+                host, port
+            ))
+        })?
+        .to_string();
+
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    if parts.len() < 3 {
+        return Err(AppError::Validation("Unexpected ssh-keyscan output.".into()));
+    }
+    let key_type = parts[1].to_string();
+    let public_key = parts[2].to_string();
+    let fingerprint_sha256 = sha256_fingerprint_from_b64(&public_key);
+
+    let stored_fp: Option<String> = {
+        let conn = state.db.lock().map_err(|_| AppError::Lock)?;
+        conn.query_row(
+            "SELECT fingerprint_sha256 FROM known_hosts WHERE host = ?1 AND port = ?2 AND key_type = ?3",
+            (&host, port, &key_type),
+            |r| r.get(0),
+        )
+        .ok()
+    };
+
+    let (already_trusted, changed) = match stored_fp.as_deref() {
+        Some(fp) if fp == fingerprint_sha256 => (true, false),
+        Some(_) => (false, true),
+        None => (false, false),
+    };
+
+    Ok(HostKeyPreview {
+        host,
+        port,
+        key_type,
+        fingerprint_sha256,
+        raw_line: line,
+        public_key,
+        already_trusted,
+        changed,
+        stored_fingerprint: stored_fp,
+    })
+}
+
+#[tauri::command]
+pub fn trust_server_host_key(
+    state: State<'_, AppState>,
+    preview: HostKeyPreview,
+) -> AppResult<()> {
+    let now = chrono::Utc::now().to_rfc3339();
+    let id = Uuid::new_v4().to_string();
+    {
+        let conn = state.db.lock().map_err(|_| AppError::Lock)?;
+        conn.execute(
+            "INSERT INTO known_hosts (id, host, port, key_type, fingerprint_sha256, public_key, trusted_at, last_seen_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+             ON CONFLICT(host, port, key_type) DO UPDATE SET
+               fingerprint_sha256 = excluded.fingerprint_sha256,
+               public_key = excluded.public_key,
+               last_seen_at = excluded.last_seen_at",
+            (
+                &id,
+                &preview.host,
+                preview.port,
+                &preview.key_type,
+                &preview.fingerprint_sha256,
+                &preview.public_key,
+                &now,
+            ),
+        )?;
+        audit::record(
+            &conn,
+            "known_host.trust",
+            "known_host",
+            Some(&id),
+            None,
+            None,
+            "success",
+            &format!("Trusted host key for {}:{} ({})", preview.host, preview.port, preview.key_type),
+        );
+    }
+
+    // Also append to ~/.ssh/known_hosts so OpenSSH StrictHostKeyChecking=yes succeeds.
+    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+        let ssh_dir = PathBuf::from(home).join(".ssh");
+        let _ = std::fs::create_dir_all(&ssh_dir);
+        let kh_path = ssh_dir.join("known_hosts");
+        let existing = std::fs::read_to_string(&kh_path).unwrap_or_default();
+        if !existing.lines().any(|l| l.trim() == preview.raw_line.trim()) {
+            let mut file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&kh_path)
+                .map_err(|e| AppError::Validation(format!("Failed to update ~/.ssh/known_hosts: {}", e)))?;
+            writeln!(file, "{}", preview.raw_line)
+                .map_err(|e| AppError::Validation(format!("Failed to write known_hosts: {}", e)))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&kh_path, std::fs::Permissions::from_mode(0o600));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

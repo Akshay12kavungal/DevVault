@@ -16,6 +16,8 @@ import {
   Check,
   Loader2,
   RefreshCw,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { tauriApi, isTauriRuntime } from "@/lib/tauri";
@@ -53,10 +55,11 @@ const EMPTY_FORM = {
   environment_kind: "development",
   description: "",
   tags: "",
+  inline_secret: "",
 };
 
 export function ServerManagerView() {
-  const { setActiveView, refreshDashboard } = useAppStore();
+  const { setActiveView, refreshDashboard, requestConnectServer } = useAppStore();
   const [servers, setServers] = useState([]);
   const [groups, setGroups] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -77,6 +80,7 @@ export function ServerManagerView() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [showInlineSecret, setShowInlineSecret] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -147,11 +151,13 @@ export function ServerManagerView() {
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setShowInlineSecret(false);
     setFormOpen(true);
   };
 
   const openEdit = (server) => {
     setEditing(server);
+    setShowInlineSecret(false);
     setForm({
       name: server.name,
       host: server.host,
@@ -164,6 +170,7 @@ export function ServerManagerView() {
       environment_kind: server.environment_kind,
       description: server.description || "",
       tags: server.tags || "",
+      inline_secret: "",
     });
     setFormOpen(true);
   };
@@ -180,6 +187,7 @@ export function ServerManagerView() {
         project_id: form.project_id || null,
         environment_id: null,
         group_id: form.group_id || null,
+        inline_secret: form.inline_secret?.trim() ? form.inline_secret : null,
       };
       if (editing) {
         await tauriApi.updateServer({ id: editing.id, ...payload });
@@ -211,6 +219,28 @@ export function ServerManagerView() {
       await refreshDashboard();
     } catch (err) {
       setError(typeof err === "string" ? err : err?.message || "Failed to delete server.");
+    }
+  };
+
+  const handleTrustHostKey = async (server) => {
+    setError(null);
+    try {
+      const preview = await tauriApi.previewServerHostKey(server.id);
+      if (preview.already_trusted) {
+        showNotice(`Host key for ${server.host}:${server.port} is already trusted (${preview.fingerprint_sha256}).`);
+        return;
+      }
+      const warning = preview.changed
+        ? `WARNING: HOST KEY HAS CHANGED!\nPrevious: ${preview.stored_fingerprint}\nNew:      ${preview.fingerprint_sha256}\n\n`
+        : "";
+      const ok = window.confirm(
+        `${warning}Trust SSH host key for ${preview.host}:${preview.port} (${preview.key_type})?\n\nFingerprint:\n${preview.fingerprint_sha256}\n\nThis will add it to DevVault known_hosts and ~/.ssh/known_hosts.`
+      );
+      if (!ok) return;
+      await tauriApi.trustServerHostKey(preview);
+      showNotice(`Trusted host key for ${preview.host}:${preview.port}.`);
+    } catch (err) {
+      setError(typeof err === "string" ? err : err?.message || "Failed to fetch host key.");
     }
   };
 
@@ -569,6 +599,15 @@ export function ServerManagerView() {
                         </Button>
                       )}
                       <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleTrustHostKey(srv)}
+                        title="Fetch and trust SSH host key (required for first-time SSH connections)"
+                      >
+                        <ShieldCheck className="h-3 w-3" />
+                        Trust Key
+                      </Button>
+                      <Button
                         variant="secondary"
                         size="sm"
                         disabled={testingId === srv.id}
@@ -583,11 +622,11 @@ export function ServerManagerView() {
                       </Button>
                       <Button
                         size="sm"
-                        onClick={() => setActiveView("terminal")}
-                        title="Open SSH Terminal (interactive PTY arrives in Phase 4)"
+                        onClick={() => requestConnectServer(srv.id)}
+                        title="Connect straight into the SSH terminal using saved credentials"
                       >
                         <TerminalSquare className="h-3 w-3" />
-                        Terminal
+                        Connect
                       </Button>
                     </div>
                   </div>
@@ -601,7 +640,7 @@ export function ServerManagerView() {
       {/* Add/Edit Server Modal */}
       {formOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-border bg-surface p-5 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-sm font-semibold">{editing ? "Edit Server" : "Add New Server"}</h3>
               <button onClick={() => setFormOpen(false)} className="text-muted-foreground hover:text-foreground">
@@ -684,6 +723,75 @@ export function ServerManagerView() {
                   </select>
                 </label>
               </div>
+
+              {form.auth_method === "password" && (
+                <label className="block space-y-1">
+                  <span className="text-muted-foreground">
+                    SSH Password {editing?.credential_id ? "(leave blank to keep saved password)" : "(encrypted in local vault)"}
+                  </span>
+                  <div className="relative flex items-center">
+                    <input
+                      type={showInlineSecret ? "text" : "password"}
+                      value={form.inline_secret}
+                      onChange={(e) => setForm({ ...form, inline_secret: e.target.value })}
+                      placeholder={editing?.credential_id ? "Enter new password to replace saved one" : "Enter SSH login password"}
+                      autoComplete="new-password"
+                      className="h-8 w-full rounded-md border border-border bg-surface-elevated pl-2.5 pr-9 font-mono text-foreground focus:border-primary focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowInlineSecret((v) => !v)}
+                      title={showInlineSecret ? "Hide password" : "Show password"}
+                      className="absolute right-2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showInlineSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    Encrypted with AES-256-GCM inside your vault (unlock Credentials Vault first). Never stored in plaintext.
+                  </p>
+                </label>
+              )}
+
+              {(form.auth_method === "ssh_key" || form.auth_method === "ssh_key_passphrase") && (
+                <label className="block space-y-1">
+                  <span className="text-muted-foreground">
+                    SSH Private Key {editing?.credential_id ? "(leave blank to keep saved key)" : "(encrypted in local vault)"}
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={form.inline_secret}
+                    onChange={(e) => setForm({ ...form, inline_secret: e.target.value })}
+                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                    className="w-full rounded-md border border-border bg-surface-elevated p-2 font-mono text-[11px] text-foreground focus:border-primary focus:outline-none"
+                  />
+                  <p className="text-[10px] text-muted-foreground">
+                    {form.auth_method === "ssh_key_passphrase"
+                      ? "Encrypted in your local vault (AES-256-GCM). OpenSSH will prompt for the key passphrase inside the terminal."
+                      : "Encrypted in your local vault (AES-256-GCM) and passed to OpenSSH via a temporary 0600 key file deleted on close."}
+                  </p>
+                </label>
+              )}
+
+              {form.auth_method === "ssh_key_passphrase" && (
+                <div className="rounded-md border border-border bg-surface-elevated px-3 py-2 text-[11px] text-muted-foreground">
+                  Paste your encrypted private key above. When you connect in <strong>SSH Terminal</strong>, OpenSSH will securely prompt you for the key passphrase directly inside the terminal.
+                </div>
+              )}
+
+              {form.auth_method === "ssh_agent" && (
+                <div className="space-y-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2.5 text-[11px] text-muted-foreground">
+                  <div className="font-medium text-foreground">SSH Agent Authentication</div>
+                  <p>Uses your system SSH agent (<code className="font-mono">$SSH_AUTH_SOCK</code> on Linux/macOS or OpenSSH agent pipe on Windows). Make sure your key is loaded via <code className="font-mono">ssh-add</code>.</p>
+                </div>
+              )}
+
+              {form.auth_method === "openssh_import" && (
+                <div className="space-y-1.5 rounded-md border border-border bg-surface-elevated px-3 py-2.5 text-[11px] text-muted-foreground">
+                  <div className="font-medium text-foreground">OpenSSH Config Authentication</div>
+                  <p>Uses your local <code className="font-mono">~/.ssh/config</code> entry (including its <code className="font-mono">IdentityFile</code>) when connecting. Use <strong>Import SSH Config</strong> on the toolbar to prefill hosts automatically.</p>
+                </div>
+              )}
 
               <div className="grid grid-cols-3 gap-3">
                 <label className="space-y-1">

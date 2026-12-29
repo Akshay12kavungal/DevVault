@@ -24,6 +24,11 @@ export const useAppStore = create((set, get) => ({
   activeServerName: null,
   activeSessionCount: 0,
   syncStatus: "offline",
+  pendingConnectServerId: null,
+
+  requestConnectServer: (serverId) =>
+    set({ pendingConnectServerId: serverId, activeView: "terminal" }),
+  clearPendingConnect: () => set({ pendingConnectServerId: null }),
 
   systemInfo: null,
   vaultStatus: null,

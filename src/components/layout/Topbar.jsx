@@ -1,6 +1,7 @@
 import React from "react";
 import { Sun, Moon, RefreshCw, Lock } from "lucide-react";
 import { NAV_ITEMS, useAppStore } from "@/store/useAppStore";
+import { tauriApi } from "@/lib/tauri";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 
@@ -28,14 +29,25 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-2">
-        <Badge variant={vaultStatus?.is_unlocked ? "success" : "warning"}>
-          <Lock className="h-3 w-3" />
-          {vaultStatus?.is_initialized
-            ? vaultStatus.is_unlocked
-              ? "Unlocked"
-              : "Locked"
-            : "Setup Required"}
-        </Badge>
+        {vaultStatus?.is_unlocked && isDesktopRuntime ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={async () => {
+              await tauriApi.lockVault();
+              await refreshDashboard();
+            }}
+            title="Lock DevVault and return to login screen"
+          >
+            <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="hidden sm:inline">Lock</span>
+          </Button>
+        ) : (
+          <Badge variant="warning">
+            <Lock className="h-3 w-3" />
+            {vaultStatus?.is_initialized ? "Locked" : "Setup Required"}
+          </Badge>
+        )}
 
         {isDesktopRuntime && (
           <Button
